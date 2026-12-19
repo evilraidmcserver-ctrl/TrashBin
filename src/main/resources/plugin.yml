@@ -1,0 +1,14 @@
+name: TrashBin
+version: 1.0.0
+main: me.apoy.trash.TrashBinPlugin
+api-version: '1.21.4'
+author: tsukieru
+description: Collects cleared dropped items into a shared trash bin GUI.
+commands:
+  trash:
+    description: Open the trash bin
+    usage: /trash
+    aliases: [trush]
+permissions:
+  trash.use:
+    default: true

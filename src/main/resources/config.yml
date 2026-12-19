@@ -1,0 +1,2 @@
+# 垃圾桶清空間隔（秒），預設 300 = 5 分鐘
+clear-interval-seconds: 300

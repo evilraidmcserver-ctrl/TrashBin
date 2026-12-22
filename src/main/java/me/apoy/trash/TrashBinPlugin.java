@@ -36,8 +36,10 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * TrashBin 1.1.0
- * - 收集被 ClearLag 等插件清除的掉落物（EntityRemoveEvent cause PLUGIN/DESPAWN/DISCARD）
+ * TrashBin 1.1.1
+ * - 收集自然消失（DESPAWN）與插件清除（PLUGIN）的掉落物，不收 DISCARD。PLUGIN 是
+ *   ClearLag 清掉落物的 cause，也是本插件原用途，必須收；已知取捨是其他插件以 PLUGIN
+ *   移除的物品也可能在垃圾桶重現，換取 ClearLag 收集功能正常運作
  * - 每批物品依進桶時間逐格過期，至少保留 clear-interval-seconds（預設 300 秒）
  * - GUI 54 格：前 45 格物品、最後一行導航（上一頁／查詢／頁數／清除查詢／下一頁）
  * - 多頁儲存，上限 max-pages 頁（預設 10 頁 = 450 格）
@@ -86,10 +88,14 @@ public class TrashBinPlugin extends JavaPlugin implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onEntityRemove(EntityRemoveEvent event) {
         if (!(event.getEntity() instanceof Item item)) return;
+        // 收 DESPAWN（自然消失）與 PLUGIN（插件清除）：ClearLag 清掉落物走 PLUGIN，
+        // 這正是 TrashBin 原本要收集的對象，只收 DESPAWN 會讓功能失效。
+        // 已知取捨：無法從 cause 區分 ClearLag 與其他插件，其他插件以 PLUGIN 移除的
+        // 物品（例如防複製、活動道具回收）也可能在垃圾桶重現；換取 ClearLag 收集功能。
+        // DISCARD（及其他 cause，如 PICKUP/MERGE）不收。
         EntityRemoveEvent.Cause cause = event.getCause();
-        if (cause != EntityRemoveEvent.Cause.PLUGIN
-                && cause != EntityRemoveEvent.Cause.DESPAWN
-                && cause != EntityRemoveEvent.Cause.DISCARD) {
+        if (cause != EntityRemoveEvent.Cause.DESPAWN
+                && cause != EntityRemoveEvent.Cause.PLUGIN) {
             return;
         }
         ItemStack stack = item.getItemStack();
@@ -169,6 +175,10 @@ public class TrashBinPlugin extends JavaPlugin implements Listener {
     }
 
     private void openView(Player player, int page, String filter) {
+        if (!player.hasPermission("trash.use")) {
+            player.sendMessage(prefix() + "你沒有使用垃圾桶的權限。");
+            return;
+        }
         ViewState state = viewers.computeIfAbsent(player.getUniqueId(), k -> new ViewState());
         state.page = page;
         state.filter = filter == null ? "" : filter;
@@ -254,6 +264,18 @@ public class TrashBinPlugin extends JavaPlugin implements Listener {
     public void onClick(InventoryClickEvent event) {
         if (!(event.getView().getTopInventory().getHolder() instanceof ViewState state)) return;
         if (!(event.getWhoClicked() instanceof Player player)) return;
+        // 雙擊收集（COLLECT_TO_CURSOR）會跨容器掃同種物品到游標：GUI 顯示的是 clone，
+        // entries 沒扣減，掃走等於無限複製。只要 top 是垃圾桶，不論點哪邊一律取消。
+        if (event.getAction() == InventoryAction.COLLECT_TO_CURSOR) {
+            event.setCancelled(true);
+            return;
+        }
+        if (!player.hasPermission("trash.use")) {
+            event.setCancelled(true);
+            player.closeInventory();
+            player.sendMessage(prefix() + "你沒有使用垃圾桶的權限。");
+            return;
+        }
         boolean clickedTop = event.getClickedInventory() != null
                 && event.getClickedInventory().equals(state.inventory);
         if (!clickedTop) {
@@ -376,6 +398,10 @@ public class TrashBinPlugin extends JavaPlugin implements Listener {
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player player)) {
             sender.sendMessage(prefix() + "只有玩家可以使用垃圾桶。");
+            return true;
+        }
+        if (!player.hasPermission("trash.use")) {
+            player.sendMessage(prefix() + "你沒有使用垃圾桶的權限。");
             return true;
         }
         if (args.length > 0) {

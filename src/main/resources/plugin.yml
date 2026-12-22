@@ -1,5 +1,5 @@
 name: TrashBin
-version: 1.1.0
+version: 1.1.1
 main: me.apoy.trash.TrashBinPlugin
 api-version: '1.21.4'
 author: tsukieru
@@ -9,6 +9,8 @@ commands:
     description: Open the trash bin
     usage: /trash [關鍵字]
     aliases: [trush]
+    permission: trash.use
+    permission-message: 你沒有使用垃圾桶的權限。
 permissions:
   trash.use:
     default: true
